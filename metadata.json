@@ -1,0 +1,6 @@
+{
+  "name": "SHABIR AI WORLD",
+  "description": "Public AI engineering studio and interactive browser workspace for applied research, architecture, and editorial copy across desktop and mobile.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
