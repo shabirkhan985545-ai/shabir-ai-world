@@ -1,4 +1,5 @@
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
+import { apiUrl } from './api';
 
 export type SupabaseConfigReason =
   | 'verified'
@@ -120,7 +121,7 @@ export async function ensureSupabaseClient(): Promise<{
   }
 
   try {
-    const res = await fetch('/api/public-config');
+    const res = await fetch(apiUrl('/api/public-config'));
     if (!res.ok) {
       return { client: activeClient, status: activeStatus };
     }

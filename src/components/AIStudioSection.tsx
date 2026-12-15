@@ -11,6 +11,7 @@ import {
   Trash2,
 } from 'lucide-react';
 import type { User as SupabaseUser } from '@supabase/supabase-js';
+import { apiUrl } from '../lib/api';
 import {
   deleteGenerationHistory,
   insertGenerationHistory,
@@ -134,6 +135,45 @@ function getStructuredTitle(result: StructuredStudioResult): string {
   if (result.tool === 'research') return result.data.title;
   if (result.tool === 'architect') return result.data.architectureTitle;
   return result.data.headline;
+}
+
+function formatStudioClientError(status?: number, serverMessage?: string): string {
+  if (serverMessage && serverMessage.trim()) {
+    return serverMessage.trim();
+  }
+  if (status === 503) {
+    return 'AI सर्वर पर अभी बहुत अधिक ट्रैफ़िक है (Error 503)। कृपया कुछ सेकंड बाद फिर से प्रयास करें।';
+  }
+  if (status === 429) {
+    return 'अभी AI अनुरोधों की सीमा पूरी हो गई है (Error 429)। कृपया थोड़ी देर रुककर फिर कोशिश करें।';
+  }
+  if (status === 401 || status === 403) {
+    return 'Gemini API की अनुमति मान्य नहीं है। कृपया सर्वर की GEMINI_API_KEY जांचें।';
+  }
+  if (status === 404) {
+    return 'AI सेवा का मार्ग या मॉडल उपलब्ध नहीं मिला (Error 404)।';
+  }
+  if (status === 504) {
+    return 'AI सर्वर से जवाब मिलने में समय सीमा पूरी हो गई (Error 504)। कृपया फिर से प्रयास करें।';
+  }
+  if (status && status >= 500) {
+    return `AI सर्वर अभी अस्थायी रूप से व्यस्त है (Error ${status})। कृपया कुछ देर बाद दोबारा प्रयास करें।`;
+  }
+  return 'AI से जवाब प्राप्त करने में समस्या आई। कृपया कुछ देर बाद फिर से कोशिश करें।';
+}
+
+function normalizeCatchError(err: unknown): string {
+  const raw = err instanceof Error ? err.message : '';
+  const lower = raw.toLowerCase();
+  if (
+    !raw ||
+    lower.includes('failed to fetch') ||
+    lower.includes('networkerror') ||
+    lower.includes('load failed')
+  ) {
+    return 'Shabir AI सर्वर से संपर्क नहीं हो पा रहा है। कृपया अपना इंटरनेट जांचें और फिर से कोशिश करें।';
+  }
+  return raw;
 }
 
 export function AIStudioSection({
@@ -313,7 +353,7 @@ export function AIStudioSection({
     let fullAssistantReply = '';
 
     try {
-      const response = await fetch('/api/studio/chat', {
+      const response = await fetch(apiUrl('/api/studio/chat'), {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ message: text, history: historyPayload }),
@@ -321,11 +361,11 @@ export function AIStudioSection({
 
       if (!response.ok) {
         const errBody = (await response.json().catch(() => ({}))) as { error?: string };
-        throw new Error(errBody.error || `Request failed (${response.status})`);
+        throw new Error(formatStudioClientError(response.status, errBody.error));
       }
 
       if (!response.body) {
-        throw new Error('Streaming response is unavailable in this browser.');
+        throw new Error('इस ब्राउज़र में लाइव स्ट्रीमिंग उपलब्ध नहीं है। कृपया नया ब्राउज़र उपयोग करें।');
       }
 
       const reader = response.body.getReader();
@@ -367,8 +407,7 @@ export function AIStudioSection({
         });
       }
     } catch (err) {
-      const msg = err instanceof Error ? err.message : 'Could not reach Shabir AI.';
-      setChatError(msg);
+      setChatError(normalizeCatchError(err));
       setMessages((prev) => prev.filter((m) => !(m.id === assistantId && m.text === '')));
     } finally {
       setChatLoading(false);
@@ -391,7 +430,7 @@ export function AIStudioSection({
     if (mode === 'chat') return;
     const trimmed = toolPrompt.trim();
     if (trimmed.length < 4) {
-      setToolError('Please enter at least 4 characters describing what you want to generate.');
+      setToolError('कृपया कम से कम 4 अक्षरों में लिखें कि आप क्या जनरेट करना चाहते हैं।');
       return;
     }
 
@@ -400,7 +439,7 @@ export function AIStudioSection({
     setSyncNotice(null);
 
     try {
-      const res = await fetch('/api/studio/run', {
+      const res = await fetch(apiUrl('/api/studio/run'), {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -415,7 +454,7 @@ export function AIStudioSection({
       };
 
       if (!res.ok) {
-        throw new Error(payload.error || `Request failed (${res.status})`);
+        throw new Error(formatStudioClientError(res.status, payload.error));
       }
 
       setStructuredResult(payload);
@@ -431,7 +470,7 @@ export function AIStudioSection({
         });
       }
     } catch (err) {
-      setToolError(err instanceof Error ? err.message : 'Unable to generate output right now.');
+      setToolError(normalizeCatchError(err));
     } finally {
       setToolLoading(false);
     }

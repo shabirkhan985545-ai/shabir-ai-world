@@ -1,5 +1,6 @@
 import { FormEvent, useState } from 'react';
 import { CheckCircle2, Loader2, Moon, Sun } from 'lucide-react';
+import { apiUrl } from '../lib/api';
 
 interface ContactAndFooterProps {
   isDark: boolean;
@@ -51,7 +52,7 @@ export function ContactAndFooter({
 
     setSubmitting(true);
     try {
-      const res = await fetch('/api/contact', {
+      const res = await fetch(apiUrl('/api/contact'), {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
